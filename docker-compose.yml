@@ -1,0 +1,39 @@
+# WCA (Web Office Agent) Docker Compose
+# 启动: docker compose up -d
+# 停止: docker compose down
+
+version: "3.9"
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: wca-backend
+    ports:
+      - "${WCA_PORT:-8000}:8000"
+    environment:
+      - WCA_ANTHROPIC_API_KEY=${WCA_ANTHROPIC_API_KEY}
+      - WCA_ANTHROPIC_MODEL=${WCA_ANTHROPIC_MODEL:-claude-sonnet-4-6}
+      - WCA_DATABASE_URL=sqlite+aiosqlite:///data/wca.db
+      - WCA_UPLOAD_DIR=/data/uploads
+      - WCA_OFFICECLI_PATH=${WCA_OFFICECLI_PATH:-officecli}
+      - WCA_CORS_ORIGINS=http://localhost:5173,http://localhost:4173
+    volumes:
+      - wca-data:/data
+      - ./backend:/app
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: wca-frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  wca-data:
