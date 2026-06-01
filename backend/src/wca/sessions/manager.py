@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.orm import selectinload
 
 from wca.config import settings
 from wca.sessions.models import Base, FileModel, MessageModel, SessionModel
@@ -59,14 +60,27 @@ class SessionManager:
     async def list_all() -> Sequence[SessionModel]:
         async with async_session_factory() as db:
             result = await db.execute(
-                select(SessionModel).order_by(SessionModel.updated_at.desc())
+                select(SessionModel)
+                .options(
+                    selectinload(SessionModel.messages),
+                    selectinload(SessionModel.files),
+                )
+                .order_by(SessionModel.updated_at.desc())
             )
             return result.scalars().all()
 
     @staticmethod
     async def get(session_id: str) -> SessionModel | None:
         async with async_session_factory() as db:
-            return await db.get(SessionModel, session_id)
+            result = await db.execute(
+                select(SessionModel)
+                .options(
+                    selectinload(SessionModel.messages),
+                    selectinload(SessionModel.files),
+                )
+                .where(SessionModel.id == session_id)
+            )
+            return result.scalar_one_or_none()
 
     @staticmethod
     async def update_title(session_id: str, title: str) -> None:

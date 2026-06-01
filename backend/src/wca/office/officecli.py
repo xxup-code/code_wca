@@ -22,6 +22,19 @@ from wca.config import settings
 logger = logging.getLogger(__name__)
 
 
+def doc_type_from_filename(filename: str) -> str:
+    """Guess the OfficeCLI document type from a filename extension."""
+    ext = Path(filename).suffix.lower()
+    if ext in (".docx", ".doc"):
+        return "docx"
+    if ext in (".xlsx", ".xls"):
+        return "xlsx"
+    if ext in (".pptx", ".ppt"):
+        return "pptx"
+    msg = f"Unsupported file extension: {ext}"
+    raise ValueError(msg)
+
+
 @dataclass
 class OCliResult:
     """Result from an OfficeCLI command execution."""

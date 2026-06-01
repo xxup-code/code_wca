@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     """WCA configuration. All values can be overridden via environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file="../.env",  # from backend/ CWD to project root
         env_file_encoding="utf-8",
         env_prefix="WCA_",
     )

@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncGenerator
-from pathlib import Path
 
 from openai import AsyncOpenAI
 from openai.types.chat import (
@@ -19,7 +18,7 @@ from openai.types.chat import (
 )
 
 from wca.config import settings
-from wca.office.officecli import OCliResult, get_ocli
+from wca.office.officecli import OCliResult, doc_type_from_filename, get_ocli
 
 logger = logging.getLogger(__name__)
 
@@ -62,18 +61,6 @@ OFFICE_TOOLS: list[ChatCompletionToolParam] = [
     },
 ]
 
-
-def doc_type_from_filename(filename: str) -> str:
-    """Guess the OfficeCLI document type from a filename extension."""
-    ext = Path(filename).suffix.lower()
-    if ext in (".docx", ".doc"):
-        return "docx"
-    if ext in (".xlsx", ".xls"):
-        return "xlsx"
-    if ext in (".pptx", ".ppt"):
-        return "pptx"
-    msg = f"Unsupported file extension: {ext}"
-    raise ValueError(msg)
 
 
 # ---------------------------------------------------------------------------
