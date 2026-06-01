@@ -57,6 +57,7 @@ const SessionList: React.FC<Props> = ({ activeId, onSelect, onNew }) => {
         const s: Session = await res.json();
         setSessions((prev) => [s, ...prev]);
         onSelect(s);
+        return;  // onSelect already activates; don't call onNew to avoid clearing
       }
     } catch {
       // ignore

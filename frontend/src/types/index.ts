@@ -7,7 +7,8 @@ export interface UIMessage {
   id: string;
   role: 'user' | 'assistant' | 'tool';
   content: string;
-  toolCalls?: string | null; // JSON string of tool call data
+  /** Summary of tool calls made in this message. */
+  toolCalls?: string[];
   createdAt: string;
 }
 
@@ -28,4 +29,11 @@ export interface Session {
   updatedAt: string;
   fileCount: number;
   messageCount: number;
+}
+
+/** Toast notification. */
+export interface Toast {
+  id: string;
+  type: 'success' | 'error' | 'info';
+  message: string;
 }

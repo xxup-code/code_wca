@@ -17,6 +17,11 @@ interface UseChatReturn {
   loadHistory: (msgs: UIMessage[]) => void;
 }
 
+interface SSEFrame {
+  event: string;
+  data: string;
+}
+
 export function useChat({ sessionId }: UseChatOptions): UseChatReturn {
   const [messages, setMessages] = useState<UIMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -30,29 +35,47 @@ export function useChat({ sessionId }: UseChatOptions): UseChatReturn {
     setMessages(msgs);
   }, []);
 
-  const send = useCallback(async (text: string) => {
-    if (!text.trim() || isStreaming) return;
+  /**
+   * Parse SSE stream into { event, data } frames.
+   * SSE format:
+   *   event: <name>\n
+   *   data: <payload>\n
+   *   \n
+   */
+  function* parseSSE(buffer: string): Generator<SSEFrame> {
+    const frames = buffer.split(/\n\n/);
+    for (const frame of frames) {
+      if (!frame.trim()) continue;
+      let event = 'message';
+      let data = '';
+      for (const line of frame.split('\n')) {
+        if (line.startsWith('event: ')) event = line.slice(7).trim();
+        else if (line.startsWith('data: ')) data = line.slice(6);
+      }
+      if (data) yield { event, data };
+    }
+  }
 
-    // Add user message immediately
+  const send = useCallback(async (text: string) => {
+    if (!text.trim() || isStreaming || !sessionId) return;
+
     const userMsg: UIMessage = {
       id: crypto.randomUUID(),
       role: 'user',
       content: text,
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev, userMsg]);
-    setIsStreaming(true);
-
-    // Prepare for streaming
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    // Placeholder for assistant's streaming response
     const assistantId = crypto.randomUUID();
+
     setMessages((prev) => [
       ...prev,
-      { id: assistantId, role: 'assistant', content: '', createdAt: new Date().toISOString() },
+      userMsg,
+      { id: assistantId, role: 'assistant', content: '', toolCalls: [], createdAt: new Date().toISOString() },
     ]);
+    setIsStreaming(true);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       const response = await fetch(`/api/chat/${sessionId}/stream`, {
@@ -62,54 +85,81 @@ export function useChat({ sessionId }: UseChatOptions): UseChatReturn {
         signal: controller.signal,
       });
 
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const reader = response.body?.getReader();
       if (!reader) throw new Error('No response body');
 
       const decoder = new TextDecoder();
-      let buffer = '';
+      let sseBuffer = '';
+      const toolCallsAcc: string[] = [];
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        // Keep the last possibly-incomplete line in the buffer
-        buffer = lines.pop() || '';
+        sseBuffer += decoder.decode(value, { stream: true });
 
-        for (const line of lines) {
-          if (line.startsWith('event: text')) continue; // skip event label, data is on next line
-          if (line.startsWith('event: ')) continue; // skip other event labels
+        // Process complete SSE frames (separated by double newline)
+        for (const { event, data: rawData } of parseSSE(sseBuffer)) {
+          // Mark the buffer as consumed up to the last complete frame
+          // (parseSSE is a generator, we process frames one at a time)
 
-          if (line.startsWith('data: ')) {
-            const dataStr = line.slice(6);
+          if (event === 'text') {
             try {
-              const data = JSON.parse(dataStr);
-              if (data.text) {
+              const parsed = JSON.parse(rawData);
+              if (parsed.text) {
                 setMessages((prev) =>
                   prev.map((m) =>
                     m.id === assistantId
-                      ? { ...m, content: m.content + data.text }
+                      ? { ...m, content: m.content + parsed.text }
                       : m,
                   ),
                 );
               }
-            } catch {
-              // Non-JSON data — skip
-            }
+            } catch { /* skip malformed */ }
+          } else if (event === 'tool_call') {
+            try {
+              const parsed = JSON.parse(rawData);
+              const label = parsed.command
+                ? `🔧 ${parsed.command}`
+                : `🔧 工具调用 (${parsed.count || '?'} 次)`;
+              toolCallsAcc.push(label);
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? { ...m, toolCalls: [...toolCallsAcc] }
+                    : m,
+                ),
+              );
+            } catch { /* skip */ }
+          } else if (event === 'error') {
+            try {
+              const parsed = JSON.parse(rawData);
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? { ...m, content: m.content + `\n\n❌ ${parsed.error || '未知错误'}` }
+                    : m,
+                ),
+              );
+            } catch { /* skip */ }
           }
+          // event: done — silently consumed
         }
+
+        // Reset buffer to contain only incomplete data (after last \n\n)
+        const lastDoubleNewline = sseBuffer.lastIndexOf('\n\n');
+        sseBuffer = lastDoubleNewline >= 0 ? sseBuffer.slice(lastDoubleNewline + 2) : sseBuffer;
       }
     } catch (err: unknown) {
       if (err instanceof Error && err.name === 'AbortError') return;
       const errorMsg = err instanceof Error ? err.message : 'Unknown error';
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === assistantId ? { ...m, content: `Error: ${errorMsg}` } : m,
+          m.id === assistantId
+            ? { ...m, content: m.content || `❌ 连接中断: ${errorMsg}` }
+            : m,
         ),
       );
     } finally {

@@ -8,6 +8,7 @@ import SessionList from './components/SessionList';
 import FileUpload from './components/FileUpload';
 import Chat from './components/Chat';
 import DocumentPreview from './components/DocumentPreview';
+import ToastContainer from './components/Toast';
 import { useChat } from './hooks/useChat';
 
 const App: React.FC = () => {
@@ -17,22 +18,26 @@ const App: React.FC = () => {
 
   const sessionId = activeSession?.id || '';
 
-  const { messages, isStreaming, send, loadHistory } = useChat({
-    sessionId,
-  });
+  const { messages, isStreaming, send, loadHistory } = useChat({ sessionId });
 
-  // When a session is selected, load its messages and files
+  // Load messages and files when session changes
   useEffect(() => {
-    if (!activeSession) return;
+    if (!activeSession) {
+      loadHistory([]);
+      setSessionFiles([]);
+      setPreviewFileId(null);
+      return;
+    }
+
     setPreviewFileId(null);
 
     fetch(`/api/sessions/${activeSession.id}/messages`)
-      .then((res) => res.json())
+      .then((res) => res.ok ? res.json() : [])
       .then((msgs: UIMessage[]) => loadHistory(msgs))
       .catch(() => {});
 
     fetch(`/api/files/${activeSession.id}/list`)
-      .then((res) => res.json())
+      .then((res) => res.ok ? res.json() : [])
       .then((files: SessionFile[]) => setSessionFiles(files))
       .catch(() => {});
   }, [activeSession?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,12 +48,14 @@ const App: React.FC = () => {
 
   const handleNewSession = useCallback(() => {
     setActiveSession(null);
-    setSessionFiles([]);
-    setPreviewFileId(null);
   }, []);
 
   const handlePreviewFile = useCallback((fileId: string) => {
     setPreviewFileId((prev) => (prev === fileId ? null : fileId));
+  }, []);
+
+  const handleClosePreview = useCallback(() => {
+    setPreviewFileId(null);
   }, []);
 
   const previewFileName = previewFileId
@@ -57,6 +64,9 @@ const App: React.FC = () => {
 
   return (
     <div className="app-layout">
+      {/* Toast notifications */}
+      <ToastContainer />
+
       {/* Sidebar */}
       <aside className="sidebar">
         <div className="sidebar-brand">
@@ -79,27 +89,27 @@ const App: React.FC = () => {
         )}
       </aside>
 
-      {/* Main */}
+      {/* Main chat area */}
       <main className="main-area">
         {activeSession ? (
-          <Chat
-            messages={messages}
-            isStreaming={isStreaming}
-            onSend={send}
-          />
+          <Chat messages={messages} isStreaming={isStreaming} onSend={send} />
         ) : (
-          <div className="chat-empty">
-            <div className="chat-empty-icon">👋</div>
-            <p>选择一个会话或新建会话开始</p>
+          <div className="welcome-screen">
+            <div className="welcome-icon">👋</div>
+            <h2>欢迎使用 Web Office Agent</h2>
+            <p>新建或选择一个会话，上传 Office 文档开始编辑</p>
           </div>
         )}
       </main>
 
-      {/* Preview panel (shown when a file is selected for preview) */}
-      {previewFileId && (
+      {/* Preview panel */}
+      {previewFileId && activeSession && (
         <aside className="preview-panel">
+          <button className="preview-close-btn" onClick={handleClosePreview} title="关闭预览">
+            ✕
+          </button>
           <DocumentPreview
-            sessionId={sessionId}
+            sessionId={activeSession.id}
             fileId={previewFileId}
             fileName={previewFileName}
           />
