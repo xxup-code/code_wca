@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/chat.tsx","./src/components/chatinput.tsx","./src/components/documentpreview.tsx","./src/components/fileupload.tsx","./src/components/sessionlist.tsx","./src/components/toast.tsx","./src/hooks/usechat.ts","./src/types/index.ts"],"version":"5.9.3"}

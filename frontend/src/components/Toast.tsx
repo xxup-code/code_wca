@@ -2,7 +2,7 @@
 // Toast — lightweight notification stack
 // ---------------------------------------------------------------------------
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Toast as ToastType } from '../types';
 
 // Simple global event emitter for toasts

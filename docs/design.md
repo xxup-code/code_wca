@@ -130,7 +130,17 @@ LLMAgent
 └── _execute_tool_call()                 # function call 执行
 ```
 
-**Function 定义**：`officecli_run` — 唯一的 function，参数为 OfficeCLI 命令行参数数组。DeepSeek 通过 OpenAI-compatible function calling 获得完整的 OfficeCLI 能力，无需为每个命令定义单独的 tool。
+**Function 定义**：`officecli_run` — 唯一的 function，参数为 OfficeCLI 命令行参数数组。DeepSeek 通过 OpenAI-compatible function calling 获得完整的 OfficeCLI 能力。
+
+**命令规范化**：LLM 可能生成错误格式（如 `docx read file.docx`），`_normalize_args()` 负责：
+
+- 剥离多余的 officecli/docx/xlsx/pptx 前缀
+- 翻译自然语言动词（read→view, write→set）
+- 重排参数为 OfficeCLI v1.0.102 格式：`verb <file> [args...]`
+- 解析裸文件名为 uploads/ 目录下的完整路径
+
+**文档预览**：`officecli watch <file> --port N` 启动独立 HTTP 服务器（HTML 渲染）。
+后端 preview API 返回 watch URL，前端 iframe 直接加载，无需嵌套 iframe。
 
 **System Prompt** 引导 Agent 遵循 Read → Plan → Edit → Validate 四步工作流。
 
