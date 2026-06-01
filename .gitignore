@@ -11,9 +11,15 @@ node_modules/
 dist/
 .vite/
 
-# Env
+# Env & secrets
 .env
 .env.local
+*_api*.txt
+*_secret*
+*_token*
+*.pem
+*.key
+credentials*
 
 # DB
 *.db
