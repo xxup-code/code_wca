@@ -121,10 +121,14 @@ export function useChat({ sessionId }: UseChatOptions): UseChatReturn {
           } else if (event === 'tool_call') {
             try {
               const parsed = JSON.parse(rawData);
-              const label = parsed.command
-                ? `🔧 ${parsed.command}`
-                : `🔧 工具调用 (${parsed.count || '?'} 次)`;
-              toolCallsAcc.push(label);
+              const cmds: string[] = parsed.commands || [];
+              if (cmds.length > 0) {
+                for (const cmd of cmds) {
+                  toolCallsAcc.push(`🔧 ${cmd}`);
+                }
+              } else {
+                toolCallsAcc.push(`🔧 工具调用 (${parsed.count || '?'} 次)`);
+              }
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === assistantId
