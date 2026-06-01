@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from wca.config import settings
@@ -147,11 +147,10 @@ async def delete_file(session_id: str, file_id: str) -> None:
 
 
 @router.get("/{session_id}/preview/{file_id}")
-async def preview_file(session_id: str, file_id: str) -> HTMLResponse:
-    """Return an HTML page that shows the OfficeCLI watch preview via iframe.
+async def preview_file(session_id: str, file_id: str):
+    """Start OfficeCLI watch and return the watch server URL.
 
-    The preview page starts an officecli watch process for the file and
-    embeds the live HTML output.
+    The frontend uses this URL directly in an iframe to show the live preview.
     """
     record = await FileManager.get(file_id)
     if record is None or record.session_id != session_id:
@@ -161,30 +160,14 @@ async def preview_file(session_id: str, file_id: str) -> HTMLResponse:
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File missing on disk")
 
-    # Compute a stable port for this file
-    # (In production, use a port pool; for MVP, hash the file_id)
-    port = settings.officecli_watch_port_base + (hash(file_id) % 1000)
-
-    # Try to start watch if not already running
+    # Start watch (reuses existing if already running)
     ocli = get_ocli()
-    await ocli.watch(record.doc_type, file_path, port)
+    result = await ocli.watch(file_path)
 
-    # Return an HTML page embedding the watch output via iframe
+    if result is None:
+        raise HTTPException(status_code=500, detail="Failed to start OfficeCLI watch")
+
+    _, port = result
     watch_url = f"http://{settings.officecli_watch_host}:{port}"
-    html = f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{record.original_name} — Preview</title>
-<style>
-  * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-  body {{ background: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }}
-  iframe {{ width: 100%; height: 100vh; border: none; }}
-</style>
-</head>
-<body>
-<iframe src="{watch_url}" title="Document Preview"></iframe>
-</body>
-</html>"""
-    return HTMLResponse(content=html)
+
+    return {"url": watch_url, "port": port}
