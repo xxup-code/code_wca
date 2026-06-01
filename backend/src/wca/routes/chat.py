@@ -1,4 +1,4 @@
-"""Chat endpoint — SSE streaming with Claude agent + OfficeCLI tools."""
+"""Chat endpoint — SSE streaming with DeepSeek agent + OfficeCLI tools."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from wca.agent.claude_client import get_agent
+from wca.agent.llm_client import get_agent
 from wca.config import settings
 from wca.office.officecli import doc_type_from_filename, get_ocli
 from wca.sessions.manager import (

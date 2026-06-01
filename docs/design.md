@@ -37,8 +37,8 @@ WCA (Web Office Agent) 旨在将 AI 大模型的自然语言理解能力与 Offi
 ├──────────────────────────────────────────────────────┤
 │                     服务层 (FastAPI)                   │
 │  ┌──────────┐  ┌──────────────┐  ┌────────────────┐  │
-│  │ Sessions │  │  ClaudeAgent │  │  FileManager   │  │
-│  │  Router  │  │  (tool use)  │  │  (upload/dl)   │  │
+│  │ Sessions │  │  LLMAgent   │  │  FileManager   │  │
+│  │  Router  │  │ (func call) │  │  (upload/dl)   │  │
 │  └──────────┘  └──────┬───────┘  └────────────────┘  │
 │                       │                               │
 │              ┌────────▼────────┐                      │
@@ -48,8 +48,8 @@ WCA (Web Office Agent) 旨在将 AI 大模型的自然语言理解能力与 Offi
 ├──────────────────────────────────────────────────────┤
 │                     数据层                             │
 │  ┌──────────┐  ┌──────────────┐  ┌────────────────┐  │
-│  │  SQLite  │  │  File System │  │  Claude API    │  │
-│  │(会话/消息)│  │  (uploads/)  │  │  (external)    │  │
+│  │  SQLite  │  │  File System │  │  DeepSeek API │  │
+│  │(会话/消息)│  │  (uploads/)  │  │  (external)   │  │
 │  └──────────┘  └──────────────┘  └────────────────┘  │
 └──────────────────────────────────────────────────────┘
 ```
@@ -69,27 +69,27 @@ User: "把第一段翻译成英文"
 [3] FastAPI → load history + files → build system prompt
   │
   ▼
-[4] Claude Agent → Claude API (stream=true, tools=[officecli_run])
+[4] LLM Agent → DeepSeek API (stream=true, tools=[officecli_run])
   │
-  ├─► Claude decides: need to read document first
-  │   → tool_use: officecli_run(["docx","view","text","report.docx","--json"])
+  ├─► DeepSeek decides: need to read document first
+  │   → function_call: officecli_run(["docx","view","text","report.docx","--json"])
   │
   ▼
 [5] WCA → subprocess: officecli docx view text report.docx --json
   │   → returns document text content
   │
   ▼
-[6] Claude Agent → Claude API (continue with tool_result)
+[6] LLM Agent → DeepSeek API (continue with tool_result)
   │
-  ├─► Claude reads content, plans edit
-  │   → tool_use: officecli_run(["docx","get","report.docx","/document/paragraph[1]","--json"])
-  │   → tool_use: officecli_run(["docx","set","report.docx","/document/paragraph[1]/run[1]","English text...","--json"])
+  ├─► DeepSeek reads content, plans edit
+  │   → function_call: officecli_run(["docx","get","report.docx","/document/paragraph[1]","--json"])
+  │   → function_call: officecli_run(["docx","set","report.docx","/document/paragraph[1]/run[1]","English text...","--json"])
   │
   ▼
 [7] WCA → subprocess: execute edits
   │
   ▼
-[8] Claude → final text response: "已将第一段翻译为英文。"
+[8] DeepSeek → final text response: "已将第一段翻译为英文。"
   │
   ▼
 [9] FastAPI → SSE events → React renders streaming text
@@ -100,7 +100,7 @@ User: "把第一段翻译成英文"
 
 ### 2.3 OfficeCLI 三层模型
 
-OfficeCLI 提供三个抽象层次，Claude Agent 根据任务复杂度自动选择：
+OfficeCLI 提供三个抽象层次，LLM Agent 根据任务复杂度自动选择：
 
 | 层次 | 命令 | 用途 | 示例 |
 |------|------|------|------|
@@ -117,20 +117,20 @@ Agent 的工作流原则：
 
 ## 3. 关键模块设计
 
-### 3.1 Claude Agent (`agent/claude_client.py`)
+### 3.1 LLM Agent (`agent/llm_client.py`)
 
 ```
-ClaudeAgent
-├── client: AsyncAnthropic
-├── model: str (e.g., "claude-sonnet-4-6")
+LLMAgent
+├── client: AsyncOpenAI (DeepSeek endpoint)
+├── model: str (e.g., "deepseek-chat")
 ├── ocli: OfficeCLI (subprocess wrapper)
 │
 ├── chat_stream() → AsyncGenerator[str]  # SSE 流式对话
 ├── chat_sync()   → str                  # 同步对话 (标题生成等)
-└── _handle_tool_loop()                  # tool use 循环处理
+└── _execute_tool_call()                 # function call 执行
 ```
 
-**Tool 定义**：`officecli_run` — 唯一的 tool，参数为 OfficeCLI 命令行参数数组。Claude 通过这个 tool 获得完整的 OfficeCLI 能力，无需为每个命令定义单独的 tool。
+**Function 定义**：`officecli_run` — 唯一的 function，参数为 OfficeCLI 命令行参数数组。DeepSeek 通过 OpenAI-compatible function calling 获得完整的 OfficeCLI 能力，无需为每个命令定义单独的 tool。
 
 **System Prompt** 引导 Agent 遵循 Read → Plan → Edit → Validate 四步工作流。
 

@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
     """Startup / shutdown lifecycle."""
     logger.info("=" * 60)
     logger.info("  Web Office Agent (WCA) v0.1.0")
-    logger.info("  Anthropic Model: %s", settings.anthropic_model)
+    logger.info("  Model: %s @ %s", settings.deepseek_model, settings.deepseek_base_url)
     logger.info("  Database: %s", settings.database_url)
     logger.info("  Uploads: %s", settings.upload_path)
     logger.info("=" * 60)
@@ -56,7 +56,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Web Office Agent",
     version="0.1.0",
-    description="AI-powered Office document editing via Claude + OfficeCLI",
+    description="AI-powered Office document editing via DeepSeek + OfficeCLI",
     lifespan=lifespan,
 )
 

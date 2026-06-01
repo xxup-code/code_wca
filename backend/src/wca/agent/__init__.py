@@ -1,1 +1,1 @@
-"""Claude API agent — orchestrates LLM + OfficeCLI tool calls."""
+"""LLM agent — orchestrates DeepSeek + OfficeCLI tool calls."""

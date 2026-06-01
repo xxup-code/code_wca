@@ -26,19 +26,19 @@ WCA (Web Office Agent) 是一个 Web 应用，让用户通过**自然语言对�
 ### 架构概览
 
 ```
-┌──────────────┐     SSE/HTTP      ┌──────────────┐    subprocess     ┌──────────────┐
-│   React 前端  │ ◄──────────────► │  FastAPI 后端  │ ◄──────────────► │  OfficeCLI   │
-│  (Vite)      │                  │  (Python)     │                  │  (C# binary) │
-└──────┬───────┘                  └──────┬────────┘                  └──────┬───────┘
-       │                                │                                  │
-       │  聊天界面 + 文档预览            │  Claude API (tool use)           │  L1: semantic view
-       │  会话管理 + 文件上传            │  SQLite (会话存储)               │  L2: DOM CRUD
-       │                                │  文件系统 (文档存储)             │  L3: raw XML
-       ▼                                ▼                                  ▼
-┌──────────────┐              ┌──────────────┐                  ┌──────────────┐
-│ Anthropic    │              │  SQLite DB   │                  │  docx/xlsx/  │
-│ Agent-UI     │              │  + Uploads   │                  │  pptx files  │
-└──────────────┘              └──────────────┘                  └──────────────┘
++--------------+     SSE/HTTP      +---------------+    subprocess     +--------------+
+|  React       | <---------------> |  FastAPI      | <---------------> |  OfficeCLI   |
+|  (Vite)      |                   |  (Python)     |                   |  (C# binary) |
++------+-------+                   +-------+-------+                   +------+-------+
+       |                                   |                                  |
+       |  聊天界面 + 文档预览              |  DeepSeek API (function call)    |  L1: semantic view
+       |  会话管理 + 文件上传              |  SQLite (会话存储)               |  L2: DOM CRUD
+       |                                   |  文件系统 (文档存储)            |  L3: raw XML
+       v                                   v                                  v
++--------------+                 +-----------------+                +--------------+
+|  DeepSeek    |                 |  SQLite DB      |                |  docx/xlsx/  |
+|  API         |                 |  + Uploads      |                |  pptx files  |
++--------------+                 +-----------------+                +--------------+
 ```
 
 ---
@@ -53,7 +53,7 @@ WCA (Web Office Agent) 是一个 Web 应用，让用户通过**自然语言对�
 | [uv](https://docs.astral.sh/uv/) | latest | Python 包管理 |
 | [Node.js](https://nodejs.org/) | ≥ 22 | 前端运行时 |
 | [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) | latest | Office 文档操作引擎 |
-| [Anthropic API Key](https://console.anthropic.com/) | — | AI 模型调用 |
+| [DeepSeek API Key](https://platform.deepseek.com/) | — | AI 模型调用 |
 
 ### 安装 OfficeCLI
 
@@ -78,10 +78,10 @@ cd code_wca
 cp .env.example .env
 ```
 
-编辑 `.env`，填入你的 Anthropic API Key：
+编辑 `.env`，填入你的 DeepSeek API Key：
 
 ```ini
-WCA_ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxxx
+WCA_DEEPSEEK_API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 ### 3. 安装依赖
@@ -131,12 +131,12 @@ docker compose up -d
 ```
 code_wca/
 ├── backend/                     # Python 后端
-│   ├── pyproject.toml           # uv 项目配置 (FastAPI + Anthropic SDK)
+│   ├── pyproject.toml           # uv 项目配置 (FastAPI + OpenAI SDK)
 │   └── src/wca/
 │       ├── main.py              # FastAPI 应用入口 + 生命周期
 │       ├── config.py            # 环境变量配置 (pydantic-settings)
 │       ├── agent/
-│       │   └── claude_client.py # Claude API 客户端 + OfficeCLI tool 定义
+│       │   └── llm_client.py    # DeepSeek API 客户端 + OfficeCLI tool 定义
 │       ├── office/
 │       │   └── officecli.py     # OfficeCLI subprocess 异步封装
 │       ├── sessions/
@@ -220,13 +220,13 @@ data:
 | 决策点 | 选择 | 原因 |
 |--------|------|------|
 | **后端框架** | FastAPI | 异步原生支持、自动 OpenAPI 文档、SSE/WebSocket 一等公民 |
-| **AI 模型** | Claude API (Anthropic) | 最强的文档理解和代码生成能力，原生 tool use 机制 |
-| **前端框架** | React 19 + Vite | 生态最大，Anthropic Agent-UI 协议有官方 React hooks |
+| **AI 模型** | DeepSeek (deepseek-chat) | OpenAI 兼容 API，性价比极高，支持 function calling |
+| **前端框架** | React 19 + Vite | 生态最大，Hooks + SSE 流式渲染体验好 |
 | **文档引擎** | OfficeCLI (subprocess) | C# 单二进制，零依赖，L1/L2/L3 三层抽象，AI 友好的 JSON 输出 |
 | **文档预览** | OfficeCLI watch + iframe | 实时 HTML 渲染 Word/Excel/PPT，Excel 支持单元格编辑 |
 | **会话存储** | SQLite + aiosqlite | 零配置、单文件、异步支持，后期可无缝迁 PostgreSQL |
 | **包管理** | uv (Python) + npm (Node) | uv 速度极快，npm 是 React 生态标准 |
-| **协议** | Anthropic Agent-UI | 标准的 agent 消息流、tool use 展示、中断重连 |
+| **协议** | SSE (Server-Sent Events) | 标准 HTTP 流式协议，简单可靠，支持 tool call 事件推送 |
 | **部署** | 本地 MVP + Docker 预留 | 快速验证，架构上预留容器化和多用户扩展点 |
 
 ---
@@ -235,8 +235,8 @@ data:
 
 1. **上传文档** — 拖拽 `.docx`/`.xlsx`/`.pptx` 文件到左侧面板
 2. **发起对话** — 在聊天框输入自然语言指令
-3. **AI 分析** — Claude 通过 `officecli_run` tool 读取文档结构和内容
-4. **执行编辑** — Claude 生成 OfficeCLI 命令进行修改（L1 view → L2 get → L2 set/add/remove → L3 validate）
+3. **AI 分析** — DeepSeek 通过 `officecli_run` function call 读取文档结构和内容
+4. **执行编辑** — DeepSeek 生成 OfficeCLI 命令进行修改（L1 view → L2 get → L2 set/add/remove → L3 validate）
 5. **实时预览** — OfficeCLI watch 模式将文档渲染为 HTML，前端通过 iframe 展示
 6. **迭代修改** — 在同一会话中继续对话，AI 记住上下文
 

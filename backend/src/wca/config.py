@@ -15,13 +15,15 @@ class Settings(BaseSettings):
         env_prefix="WCA_",
     )
 
-    # --- AI ---
-    anthropic_api_key: str = ""
-    anthropic_model: str = "claude-sonnet-4-6"
-    anthropic_max_tokens: int = 4096
+    # --- AI (DeepSeek) ---
+    deepseek_api_key: str = ""
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-chat"
+    deepseek_max_tokens: int = 4096
 
     # --- OfficeCLI ---
-    officecli_path: str = "officecli"  # or absolute path to binary
+    # Default: use globally installed officecli. Override with local path in .env.
+    officecli_path: str = "officecli"
     officecli_watch_host: str = "127.0.0.1"
     officecli_watch_port_base: int = 9000  # port = base + session_id_int
 
